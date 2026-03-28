@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+
+# FastF1 cache
+backend/cache/
+
+# Model weights (large files — use git-lfs or cloud storage)
+backend/model/weights/*.pt
+backend/model/weights/*.pkl
+
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+
+# Docker
+*.log
+
+# macOS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
