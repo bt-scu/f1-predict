@@ -170,6 +170,9 @@ async def fetch_quali(round_number, year, db):
             continue
 
         best = best_times.get(code)
+        if not best:
+            continue  # DNS / no lap time — skip this driver
+
         gap = (best - pole_time) if (best and pole_time) else None
 
         teammates = [t for t in teams.get(row["TeamName"], []) if t != code]
