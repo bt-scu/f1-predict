@@ -34,9 +34,9 @@ async def _insert_practice_laps(session, session_name, event_id, db):
     for driver_code, group in accurate.groupby("Driver"):
         top7 = group.nsmallest(7, "LapTime")
 
-        result = await db.execute(text("""
-            SELECT id FROM drivers WHERE event_id = :event_id AND code = :code
-        """), {"event_id": event_id, "code": driver_code})
+        result = await db.execute(text(
+            "SELECT id FROM drivers WHERE event_id=:e AND code=:c"
+        ), {"e": event_id, "c": driver_code})
         driver_id = result.scalar()
         if not driver_id:
             continue
@@ -64,24 +64,22 @@ async def _insert_practice_laps(session, session_name, event_id, db):
 async def fetch_event(round_number, year, db):
     event = fastf1.get_event(year, round_number)
 
-    name      = event["EventName"]
-    location  = event["Location"]
-    circuit   = event["OfficialEventName"]
-    country   = event["Country"]
-    date      = event["EventDate"].date()
-    is_sprint = 1 if event["EventFormat"] == "sprint" else 0
-
     await db.execute(text("""
         INSERT INTO events (season, round, name, circuit, location, country, date, is_sprint)
         VALUES (:season, :round, :name, :circuit, :location, :country, :date, :is_sprint)
         ON CONFLICT DO NOTHING
     """), {
-        "season": year, "round": round_number, "name": name,
-        "circuit": circuit, "location": location, "country": country,
-        "date": date, "is_sprint": is_sprint,
+        "season": year,
+        "round": round_number,
+        "name": event["EventName"],
+        "circuit": event["OfficialEventName"],
+        "location": event["Location"],
+        "country": event["Country"],
+        "date": event["EventDate"].date(),
+        "is_sprint": 1 if event["EventFormat"] == "sprint" else 0,
     })
     await db.commit()
-    print(f"Event: {year} R{round_number} — {name}")
+    print(f"Event: {year} R{round_number} — {event['EventName']}")
 
 
 async def fetch_drivers(round_number, year, db):
@@ -109,11 +107,11 @@ async def fetch_drivers(round_number, year, db):
 async def fetch_practice(round_number, year, db):
     event_id = await _get_event_id(year, round_number, db)
 
-    is_sprint_result = await db.execute(
+    sprint_result = await db.execute(
         text("SELECT is_sprint FROM events WHERE season=:y AND round=:r"),
         {"y": year, "r": round_number}
     )
-    is_sprint = is_sprint_result.scalar()
+    is_sprint = sprint_result.scalar()
 
     session1 = fastf1.get_session(year, round_number, "FP1")
     session1.load(laps=True, telemetry=False, weather=False, messages=False)
@@ -133,8 +131,8 @@ async def fetch_quali(round_number, year, db):
     event_id = await _get_event_id(year, round_number, db)
 
     count = await db.execute(text(
-        "SELECT COUNT(*) FROM qualifying WHERE event_id = :event_id"
-    ), {"event_id": event_id})
+        "SELECT COUNT(*) FROM qualifying WHERE event_id=:e"
+    ), {"e": event_id})
     if count.scalar() > 0:
         print("  Qualifying already loaded, skipping")
         return
@@ -155,7 +153,7 @@ async def fetch_quali(round_number, year, db):
         best_times[code] = min(valid).total_seconds() if valid else None
         teams.setdefault(row["TeamName"], []).append(code)
 
-    # pole time for gap calculation
+    # pole time
     pole_row = results[results["Position"] == 1]
     pole_code = pole_row["Abbreviation"].iloc[0] if not pole_row.empty else None
     pole_time = best_times.get(pole_code)
@@ -164,10 +162,10 @@ async def fetch_quali(round_number, year, db):
     for _, row in results.iterrows():
         code = row["Abbreviation"]
 
-        result = await db.execute(text(
+        res = await db.execute(text(
             "SELECT id FROM drivers WHERE event_id=:e AND code=:c"
         ), {"e": event_id, "c": code})
-        driver_id = result.scalar()
+        driver_id = res.scalar()
         if not driver_id:
             continue
 
@@ -208,8 +206,8 @@ async def fetch_race(round_number, year, db):
     event_id = await _get_event_id(year, round_number, db)
 
     count = await db.execute(text(
-        "SELECT COUNT(*) FROM race_results WHERE event_id = :event_id"
-    ), {"event_id": event_id})
+        "SELECT COUNT(*) FROM race_results WHERE event_id=:e"
+    ), {"e": event_id})
     if count.scalar() > 0:
         print("  Race results already loaded, skipping")
         return
@@ -220,12 +218,10 @@ async def fetch_race(round_number, year, db):
 
     rows = []
     for _, row in results.iterrows():
-        code = row["Abbreviation"]
-
-        result = await db.execute(text(
+        res = await db.execute(text(
             "SELECT id FROM drivers WHERE event_id=:e AND code=:c"
-        ), {"e": event_id, "c": code})
-        driver_id = result.scalar()
+        ), {"e": event_id, "c": row["Abbreviation"]})
+        driver_id = res.scalar()
         if not driver_id:
             continue
 
